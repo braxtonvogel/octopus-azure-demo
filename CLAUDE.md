@@ -31,7 +31,7 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - Feature flags are Octopus Feature Flags read through OpenFeature (`Program.cs`). `deploy-step.ps1` passes Octopus's client identifier to the app as secret `ff-client-id`; real deployments (Dev, Staging, Production, tenants, PR environments) log "Feature flag client identifier set", so Octopus does supply it, but which of the two variable names resolved is not known. The deploy script is also stored inline in the Octopus step, so keep the two copies in sync. Flags default to off. Current flag: `note-character-counter`.
 
 ## Definition of done
-- `build` workflow green on the PR's changes; `actionlint` clean for workflow edits.
+- On a PR, the `pr-env` workflow is green (`test`, then `deploy` to the PR env). `build.yml` runs only on push to main, not on PRs, so check its `test` and `build` jobs after merge. `actionlint` clean for workflow edits.
 - No secrets in code or PR text; no logs or screenshots in PRs.
 - Never `--no-verify` or force-push.
 - `test` job green; new behavior has tests in `DemoApp.Tests/`. Say what you couldn't verify.
