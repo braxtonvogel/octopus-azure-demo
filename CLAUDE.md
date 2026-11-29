@@ -12,9 +12,11 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - New migration: `dotnet ef migrations add <Name> --project DemoApp`
 - Image: `docker build .`
 - Workflow lint: `actionlint .github/workflows/*.yml`
+- Test: `dotnet test DemoApp.Tests/DemoApp.Tests.csproj`
 
 ## Folder map
 - `DemoApp/`: the app. `Program.cs` (startup, runs `Database.Migrate()`), `Data/` (DbContext), `Pages/`, `Migrations/`.
+- `DemoApp.Tests/`: xunit tests (WebApplicationFactory + EF Sqlite) for rate limiting, note input limits and paging; excluded from the image by `.dockerignore`.
 - `Dockerfile`: multi-stage build of DemoApp.
 - `.github/workflows/build.yml`: push to main -> `ghcr.io/braxtonvogel/octopus-azure-demo:1.0.<run>`.
 - `.github/workflows/pr-env.yml`: same-repo PRs -> `:1.0.0-pr.<N>.<run>.<attempt>` + Octopus release; cleanup on close.
@@ -32,13 +34,14 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - `build` workflow green on the PR's changes; `actionlint` clean for workflow edits.
 - No secrets in code or PR text; no logs or screenshots in PRs.
 - Never `--no-verify` or force-push.
-- No test project exists: say exactly what you verified by hand and what you couldn't.
+- `test` job green; new behavior has tests in `DemoApp.Tests/`. Say what you couldn't verify.
 
 ## Known traps
 - `Database.Migrate()` runs at startup: a paused serverless DB can outlast the Container App startup probe.
 - `az` is a native command: `$ErrorActionPreference = 'Stop'` doesn't catch it; check `$LASTEXITCODE` after each call.
 - Never use `pull_request_target` in workflows.
 - `Database.Migrate()` needs DDL rights (db_ddladmin) for the app's DB user.
+- Rate limiter trusts only the rightmost X-Forwarded-For (one proxy: ACA ingress); revisit `ForwardLimit`/known proxies if Front Door or another proxy is added.
 
 ## End-of-run summary
 Goal; files changed and why; commands run and results; what couldn't be verified; open questions.
