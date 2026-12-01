@@ -5,6 +5,7 @@ using Wolverine;
 using Wolverine.AzureServiceBus;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.ErrorHandling;
+using Wolverine.Persistence;
 using Wolverine.Persistence.Sagas;
 using Wolverine.SqlServer;
 
@@ -46,7 +47,8 @@ public static class WorkerHost
             opts.Discovery.IncludeAssembly(typeof(WorkerHost).Assembly);
 
             opts.PersistMessagesWithSqlServer(workerDb, "wolverine");
-            opts.UseEntityFrameworkCoreTransactions();
+            // Lightweight: Eager opens its own transaction, which EnableRetryOnFailure does not allow.
+            opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
             opts.Policies.AutoApplyTransactions();
             opts.Policies.UseDurableInboxOnAllListeners();
 

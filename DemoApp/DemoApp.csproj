@@ -18,6 +18,7 @@
     <PackageReference Include="WolverineFx" Version="6.66.1" />
     <PackageReference Include="WolverineFx.AzureServiceBus" Version="6.66.1" />
     <PackageReference Include="WolverineFx.EntityFrameworkCore" Version="6.66.1" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" Version="6.66.1" />
     <PackageReference Include="WolverineFx.SqlServer" Version="6.66.1" />
   </ItemGroup>
 

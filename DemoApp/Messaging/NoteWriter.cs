@@ -44,8 +44,9 @@ public sealed class OutboxNoteWriter(IDbContextOutbox<AppDbContext> outbox, ICon
             await db.SaveChangesAsync(ct);
 
             await outbox.PublishAsync(new NoteCreated(note.Id, note.Text, note.CreatedUtc, tenantSlug));
+            // Commits Database.CurrentTransaction (the one begun above), then flushes the outbox messages.
+            // A second tx.CommitAsync here would throw on an already completed transaction.
             await outbox.SaveChangesAndFlushMessagesAsync(ct);
-            await tx.CommitAsync(ct);
             saved = note;
         });
         return saved!;
