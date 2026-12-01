@@ -1,0 +1,67 @@
+# Builds and pushes the Service Bus worker image. Push to main only; no pull_request_target anywhere.
+name: worker-build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73   # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Unit tests (no Docker, no emulator)
+        run: dotnet test DemoApp.Tests/DemoApp.Tests.csproj
+
+      - name: Start SQL Server and the Service Bus emulator
+        run: |
+          # Throwaway password for this job only: generated here, masked, never stored.
+          sql_password="$(openssl rand -hex 16)Aa1!"
+          echo "::add-mask::$sql_password"
+          echo "SQL_PASSWORD=$sql_password" >> "$GITHUB_ENV"
+          echo "SYSTEMTESTS_SQL_PASSWORD=$sql_password" >> "$GITHUB_ENV"
+          SQL_PASSWORD="$sql_password" docker compose -f DemoApp.SystemTests/docker-compose.yml up -d --wait
+
+      - name: System tests (both apps + emulator)
+        env:
+          SYSTEMTESTS_DOCKER: "1"
+        run: dotnet test DemoApp.SystemTests/DemoApp.SystemTests.csproj
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f DemoApp.SystemTests/docker-compose.yml down -v
+
+  build:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/braxtonvogel/octopus-azure-demo-worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.worker
+          push: true
+          # Version tag only. Never latest.
+          tags: ghcr.io/braxtonvogel/octopus-azure-demo-worker:1.0.${{ github.run_number }}

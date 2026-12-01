@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using DemoApp.Data;
+using DemoApp.Messaging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -14,7 +15,7 @@ namespace DemoApp.Pages;
 // Content-Length with 413 first. Order 800 runs before the size filter (900) and antiforgery (1000).
 [RequestSizeLimit(16384)]
 [MaxContentLength(16384)]
-public class IndexModel(AppDbContext db, IFeatureClient flags, IConfiguration config) : PageModel
+public class IndexModel(AppDbContext db, IFeatureClient flags, IConfiguration config, INoteWriter noteWriter) : PageModel
 {
     private const int MaxPage = 1000;
 
@@ -42,8 +43,8 @@ public class IndexModel(AppDbContext db, IFeatureClient flags, IConfiguration co
 
         if (!string.IsNullOrWhiteSpace(NewText))
         {
-            db.Notes.Add(new Note { Text = NewText.Trim() });
-            await db.SaveChangesAsync();
+            // Saves the note; with Service Bus configured it also records NoteCreated in the outbox.
+            await noteWriter.SaveAsync(NewText.Trim());
         }
         return RedirectToPage();
     }

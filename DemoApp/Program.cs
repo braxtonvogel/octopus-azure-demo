@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using DemoApp.Data;
+using DemoApp.Messaging;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +44,9 @@ builder.Services.AddDbContext<AppDbContext>(o =>
             maxRetryCount: 5,
             maxRetryDelay: TimeSpan.FromSeconds(10),
             errorNumbersToAdd: null)));
+
+// Wolverine + Azure Service Bus outbox when configured (see NoteMessaging); otherwise a plain save.
+builder.AddNoteMessaging();
 
 // Forwarded headers: only X-Forwarded-For and X-Forwarded-Proto, no host.
 // Safe only because the container is reachable solely through the Azure Container Apps (Envoy) ingress,
