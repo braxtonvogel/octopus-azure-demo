@@ -11,11 +11,17 @@ public class NoteCreatedSaga : Saga
     public DateTime StartedUtc { get; set; }
     public string TenantSlug { get; set; } = "";
 
-    public static (NoteCreatedSaga, NoteSagaTimeout) Start(NoteCreated message, ILogger<NoteCreatedSaga> log)
+    // Wolverine 6.66.1 does not invoke NoteCreatedHandler for NoteCreated when this saga also
+    // starts on that message (confirmed against the emulator, both Separated and Combined:
+    // the saga row is stored and ProcessedNote is not). Call the handler from Start and cascade
+    // its NoteProcessed. Handle is idempotent if Wolverine later also invokes it.
+    public static async Task<(NoteCreatedSaga, NoteSagaTimeout, NoteProcessed)> Start(
+        NoteCreated message, WorkerDbContext db, ILogger<NoteCreatedSaga> log, ILogger<NoteCreatedHandler> handlerLog)
     {
         log.LogInformation("Saga started for note {NoteId}.", message.NoteId);
+        var processed = await NoteCreatedHandler.Handle(message, db, handlerLog);
         var saga = new NoteCreatedSaga { Id = message.NoteId, StartedUtc = DateTime.UtcNow, TenantSlug = message.TenantSlug };
-        return (saga, new NoteSagaTimeout(message.NoteId));
+        return (saga, new NoteSagaTimeout(message.NoteId), processed);
     }
 
     public async Task Handle(NoteProcessed message, WorkerDbContext db, ILogger<NoteCreatedSaga> log)
