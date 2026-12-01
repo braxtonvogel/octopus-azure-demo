@@ -51,6 +51,9 @@ public static class WorkerHost
             opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
             opts.Policies.AutoApplyTransactions();
             opts.Policies.UseDurableInboxOnAllListeners();
+            // NoteCreatedHandler and NoteCreatedSaga both handle NoteCreated. Combined would run them
+            // in one chain; Separated gives each its own (Ultron M4).
+            opts.MultipleHandlerBehavior = MultipleHandlerBehavior.Separated;
 
             if (!string.IsNullOrWhiteSpace(serviceBus))
             {
@@ -68,20 +71,22 @@ public static class WorkerHost
             opts.OnAnyException().RetryTimes(3).Then.MoveToErrorQueue();
         });
 
-        // The worker owns its database. No migrations are committed yet: create it on startup, switchable off.
+        // The worker owns its database. No migrations are committed yet. Schema create is opt-in:
+        // Worker:EnsureCreated must be true (system tests set it). Default is off, including Production.
         builder.Services.AddHostedService<WorkerDbInitializer>();
 
         return builder.Build();
     }
 }
 
-// Creates the worker schema when Worker:EnsureCreated is true (the default). Replace with migrations later.
+// Creates the worker schema only when Worker:EnsureCreated is explicitly true. Default is off
+// (Production, Staging, and any DB that already has tables). Replace with migrations later.
 public sealed class WorkerDbInitializer(IServiceProvider services, IConfiguration config, ILogger<WorkerDbInitializer> log)
     : IHostedLifecycleService
 {
     public async Task StartingAsync(CancellationToken cancellationToken)
     {
-        if (bool.TryParse(config["Worker:EnsureCreated"], out var ensure) && !ensure)
+        if (!bool.TryParse(config["Worker:EnsureCreated"], out var ensure) || !ensure)
         {
             return;
         }

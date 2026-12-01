@@ -32,7 +32,11 @@ public class NoteCreatedSaga : Saga
         MarkCompleted();
     }
 
-    // The saga is deleted when it completes, so the scheduled timeout normally finds no saga. That is expected: drop it quietly.
+    // The saga is deleted when it completes. A late NoteProcessed or the scheduled timeout then finds no saga.
+    // That is expected: drop it quietly. Do not retry or error (Ultron M5).
+    public static void NotFound(NoteProcessed message, ILogger<NoteCreatedSaga> log) =>
+        log.LogDebug("NoteProcessed for note {NoteId} ignored: the saga already completed.", message.NoteId);
+
     public static void NotFound(NoteSagaTimeout message, ILogger<NoteCreatedSaga> log) =>
         log.LogDebug("Timeout for note {NoteId} ignored: the saga already completed.", message.NoteId);
 

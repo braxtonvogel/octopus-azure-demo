@@ -2,6 +2,7 @@ using DemoApp.Data;
 using Wolverine;
 using Wolverine.AzureServiceBus;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.Persistence;
 using Wolverine.SqlServer;
 
 namespace DemoApp.Messaging;
@@ -34,7 +35,8 @@ public static class NoteMessaging
             opts.Discovery.DisableConventionalDiscovery(); // DemoApp only sends; it has no handlers
 
             opts.PersistMessagesWithSqlServer(sqlConnection, "wolverine");
-            opts.UseEntityFrameworkCoreTransactions();
+            // Lightweight: the default Eager opens its own transaction, which EnableRetryOnFailure does not allow.
+            opts.UseEntityFrameworkCoreTransactions(TransactionMiddlewareMode.Lightweight);
             opts.Policies.UseDurableOutboxOnAllSendingEndpoints();
 
             if (!string.IsNullOrWhiteSpace(serviceBus))

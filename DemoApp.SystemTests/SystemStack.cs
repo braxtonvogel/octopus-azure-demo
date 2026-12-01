@@ -44,6 +44,7 @@ public sealed partial class SystemStack : IAsyncLifetime
         {
             ["ConnectionStrings:Worker"] = WorkerConnection,
             ["ServiceBus:UseEmulator"] = "true",
+            ["Worker:EnsureCreated"] = "true",
         });
         await worker.StartAsync();
 

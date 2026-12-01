@@ -40,7 +40,7 @@ public class OutboxNoteWriterTests
         Assert.Equal(note.Id, message.NoteId);
         Assert.Equal("hello", message.Text);
         Assert.Equal("slug-a", message.TenantSlug);
-        Assert.Equal(1, h.Outbox.CommitCount); // the writer must not commit a second time
+        Assert.Equal(1, h.Outbox.CommitCount); // FakeOutbox commits once, the way Wolverine does. The writer itself has no second CommitAsync.
     }
 
     private sealed class Harness : IAsyncDisposable
@@ -83,9 +83,16 @@ public class OutboxNoteWriterTests
 
     private sealed class FailingSaveInterceptor(bool fail) : SaveChangesInterceptor
     {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-            => fail ? throw new InvalidOperationException("simulated SaveChanges failure") : base.SavingChangesAsync(eventData, result, cancellationToken);
+        // Fail after the INSERT has run inside the transaction, so the test also covers rollback of a saved row.
+        public override async ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (fail)
+            {
+                throw new InvalidOperationException("simulated SaveChanges failure after insert");
+            }
+            return await base.SavedChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     // Records what the writer does with IDbContextOutbox<AppDbContext>. Members other than the three
