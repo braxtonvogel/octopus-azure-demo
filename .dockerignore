@@ -4,3 +4,4 @@
 .vs
 .vscode
 DemoApp.Tests/
+Worker.Tests/

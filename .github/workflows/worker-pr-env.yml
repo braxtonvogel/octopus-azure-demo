@@ -1,0 +1,163 @@
+name: worker-pr-env
+# Per-PR environment for the worker, next to the Notes App's pr-<N> environment. Runs only for PRs that touch the
+# worker (the paths filter covers the whole PR diff, so the closed event fires for exactly those PRs).
+# Build a PR image, then let Octopus (project "Notes Worker") provision and deploy the worker into env pr-<N>.
+# Same-repo PRs only; never pull_request_target (it would run PR code with write access and secrets).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+    paths:
+      - 'Worker/**'
+      - 'Worker.Tests/**'
+      - 'Dockerfile.worker'
+      - 'global.json'
+      - 'octopus/worker-*'
+      - '.github/workflows/worker-pr-env.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-pr-env-${{ github.event.pull_request.number }}
+  cancel-in-progress: false   # never cancel a half-done deploy or cleanup
+
+env:
+  OCTOPUS_PROJECT: Notes Worker
+  # Same environment name as the Notes App uses: the channel's template builds pr-<PullRequestNumber>.
+  EPHEMERAL_ENV: pr-${{ github.event.pull_request.number }}
+
+jobs:
+  test:
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73   # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore Worker.Tests/Worker.Tests.csproj
+      - run: dotnet test Worker.Tests/Worker.Tests.csproj -c Release --no-restore
+
+  deploy:
+    needs: test
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC sign-in to Octopus (no API key stored anywhere)
+      packages: write   # push the PR image to GHCR
+      contents: read
+    env:
+      OCTOPUS_SPACE: ${{ vars.OCTOPUS_SPACE || 'Default' }}
+      # Semver (not pr-N) because Octopus Docker feeds parse tags as semver. No latest tag.
+      # run_attempt keeps a re-run of the same workflow run from colliding with an existing release.
+      VERSION: 1.0.0-pr.${{ github.event.pull_request.number }}.${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.worker
+          push: true
+          tags: ghcr.io/braxtonvogel/octopus-azure-demo-worker:${{ env.VERSION }}
+
+      - name: Sign in to Octopus (OIDC)
+        uses: OctopusDeploy/login@b6156b03b4b892ffc8e9c57d098e9fe1866dcdb3   # v2.0.3
+        with:
+          server: ${{ vars.OCTOPUS_URL }}
+          service_account_id: ${{ vars.OCTOPUS_SERVICE_ACCOUNT_ID }}
+
+      # Auto-deploy is on for the "PR Environments" channel: creating the release creates (or updates) env pr-<N>.
+      # The provision runbook runs first (Service Bus, worker database, worker Container App), then the deploy
+      # step, then the smoke test against the real Service Bus queue.
+      - name: Create release in PR Environments channel
+        uses: OctopusDeploy/create-release-action@8c532ccb330c3964ea8729c35e4e232c46d1f77f   # v4.2.7
+        with:
+          project: ${{ env.OCTOPUS_PROJECT }}
+          channel: PR Environments
+          release_number: ${{ env.VERSION }}
+          packages: |
+            *:worker-image:${{ env.VERSION }}
+          custom_fields: |
+            PullRequestNumber:${{ github.event.pull_request.number }}
+
+  cleanup:
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      OCTOPUS_SPACE: ${{ vars.OCTOPUS_SPACE || 'Default' }}
+    steps:
+      - name: Sign in to Octopus (OIDC)
+        uses: OctopusDeploy/login@b6156b03b4b892ffc8e9c57d098e9fe1866dcdb3   # v2.0.3
+        with:
+          server: ${{ vars.OCTOPUS_URL }}
+          service_account_id: ${{ vars.OCTOPUS_SERVICE_ACCOUNT_ID }}
+
+      # Octopus refuses to deprovision an environment with an active deployment (seen on the Notes App's PR #4).
+      # Wait for pr-<N>'s queued/running tasks to finish first (best effort).
+      - name: Wait for active deployments in the PR environment
+        env:
+          PR_ENV: ${{ env.EPHEMERAL_ENV }}
+        run: |
+          set -u
+          auth="Authorization: Bearer ${OCTOPUS_ACCESS_TOKEN}"
+          space_id=$(curl -fsS -H "$auth" "${OCTOPUS_URL%/}/api/spaces/all" \
+            | jq -r --arg n "$OCTOPUS_SPACE" '.[] | select(.Name == $n) | .Id' || true)
+          if [ -z "$space_id" ]; then
+            echo "::warning::Couldn't look up space '$OCTOPUS_SPACE'; relying on deprovision retries."
+            exit 0
+          fi
+          deadline=$(( $(date +%s) + 900 ))
+          while :; do
+            active=$(curl -fsS -H "$auth" "${OCTOPUS_URL%/}/api/${space_id}/tasks?active=true&take=200" \
+              | jq --arg e "$PR_ENV" '[.Items[] | select(.Description | test("\\b" + $e + "$|\\b" + $e + "\\b"))] | length' || echo "?")
+            [ -z "$active" ] && active="?"   # curl failure leaves jq output empty (no pipefail)
+            if [ "$active" = "0" ]; then echo "No active tasks for $PR_ENV."; break; fi
+            if [ "$active" = "?" ]; then echo "::warning::Task lookup failed; relying on deprovision retries."; break; fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then echo "::warning::$active task(s) still active after 15 min; trying anyway."; break; fi
+            echo "$active active task(s) for $PR_ENV; waiting 20s..."
+            sleep 20
+          done
+
+      # Runs the "Notes Worker" deprovision runbook (deletes the worker app, worker database and Service Bus namespace).
+      - name: Deprovision ephemeral environment (attempt 1)
+        id: deprov1
+        continue-on-error: true
+        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        with:
+          name: ${{ env.EPHEMERAL_ENV }}
+          project: ${{ env.OCTOPUS_PROJECT }}
+
+      - name: Pause before retry
+        if: steps.deprov1.outcome == 'failure'
+        run: sleep 180
+
+      # Last attempt has no continue-on-error: if it fails, the job fails (no silent leftovers).
+      - name: Deprovision ephemeral environment (final attempt)
+        if: steps.deprov1.outcome == 'failure'
+        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        with:
+          name: ${{ env.EPHEMERAL_ENV }}
+          project: ${{ env.OCTOPUS_PROJECT }}
