@@ -18,6 +18,7 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - `DemoApp/`: the app. `Program.cs` (startup, runs `Database.Migrate()`), `Data/` (DbContext), `Pages/`, `Migrations/`.
 - `DemoApp.Tests/`: xunit tests (WebApplicationFactory + EF Sqlite) for rate limiting, note input limits and paging; excluded from the image by `.dockerignore`.
 - `Dockerfile`: multi-stage build of DemoApp.
+- `.github/workflows/worker-pr-env.yml`: PRs that touch the worker or `DemoApp/Messaging` -> worker image `:1.0.0-pr.<N>.<run>.<attempt>` + release in Octopus project "Notes Worker"; cleanup on close. Setup, cost and what is not yet verified: `docs/worker-setup.md`.
 - `.github/workflows/build.yml`: push to main -> `ghcr.io/braxtonvogel/octopus-azure-demo:1.0.<run>`.
 - `.github/workflows/pr-env.yml`: same-repo PRs -> `:1.0.0-pr.<N>.<run>.<attempt>` + Octopus release; cleanup on close.
 - `docs/daily-runbook.md`: the daily run book (morning checklist + what the automated Octopus runbook "Daily health check" does).
@@ -41,6 +42,7 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - `az` is a native command: `$ErrorActionPreference = 'Stop'` doesn't catch it; check `$LASTEXITCODE` after each call.
 - Never use `pull_request_target` in workflows.
 - `Database.Migrate()` needs DDL rights (db_ddladmin) for the app's DB user.
+- Worker PR env: `octopus/worker-*.ps1` (project "Notes Worker") create Service Bus namespace `sb-braxtonvogel-<env>` (queue `note-created`), DB `notes-worker-<env>` and Container App `notes-wkr-<env>` (no ingress, KEDA 0 to 1; `notes-wkr-` keeps the name within ACA's 32 characters). `worker-smoke-test.ps1` wires the Notes App to the queue and saves a real note. Stored inline in the Octopus steps too: keep both copies in sync. A scaled-to-zero worker passes the deploy step's "revision ready" check without running, so only the smoke test proves the image works.
 - Rate limiter trusts only the rightmost X-Forwarded-For (one proxy: ACA ingress); revisit `ForwardLimit`/known proxies if Front Door or another proxy is added.
 
 ## End-of-run summary
