@@ -45,17 +45,21 @@ Every PR environment that touches the worker also uses 2 of the 10 free-tier dat
    - The OIDC service account in `OCTOPUS_SERVICE_ACCOUNT_ID` needs permission on the new project.
    - Paste each script inline into its step; keep the copies in `octopus/` and in Octopus in sync.
 
-## Not yet verified (nothing here has run against real Azure or Octopus)
+## Verified on PR #16 (from the Octopus logs of the first full run)
 
-- The scripts parse (PowerShell 7.6), `actionlint` is clean, and the smoke test's web section passes against a local mock
-  of the Notes page. No `az` command has run.
-- **Service Bus rights**: the single `wolverine` rule has Manage, Listen and Send because Wolverine's transport and KEDA's
-  scaler probably need Manage. Narrow it once real Azure shows what is required.
-- **Basic vs Standard**: Standard is used because Wolverine's needs on Basic are unchecked.
-- **Schema creation**: the worker creates its schema with `Worker__EnsureCreated=true` on an empty database, and Wolverine
-  creates its `wolverine` schema; the DB user has `db_ddladmin` and that is assumed to be enough for both.
-- The `az` flags for the Container App scale rule and namespace rule, written from the CLI docs.
-- Whether `deprovision-ephemeral-environment` for "Notes Worker" behaves when the Notes App has already deprovisioned the
-  shared `pr-<N>` environment (or the reverse).
-- Whether the whole path fits inside the smoke test's 12 minute wait (cold start of two scale-to-zero apps and a paused DB).
-- The Docker image build: no Docker daemon was available where this was written.
+- Provision runbook, deploy step and smoke test all succeeded on real Azure in about 3 minutes: Service Bus namespace
+  (Standard) with queue `note-created`, the worker database and user, the worker Container App with its KEDA rule, and the
+  Notes App wired to the queue.
+- The smoke test saved a note through the Notes App and the worker stored it with its saga completed, after the worker
+  scaled up from zero. So the `az` flags, schema creation on an empty database, the single `wolverine` rule (Manage,
+  Listen, Send) and the Standard tier all work, and the worker image builds in CI.
+- The Octopus log shows a few lines marked "Error" that only say "Running ..". That is `az`'s progress output, not a failure.
+
+## Still not verified
+
+- **Cleanup**: the deprovision runbook and `deprovision-ephemeral-environment` for "Notes Worker" have not run. That includes
+  how it behaves when the Notes App has already deprovisioned the shared `pr-<N>` environment (or the reverse). After a PR
+  closes, check that `sb-braxtonvogel-pr-<N>`, `notes-wkr-pr-<N>` and `notes-worker-pr-<N>` are gone, because the namespace bills hourly.
+- **Narrower Service Bus rights** than Manage, Listen and Send, and the cheaper **Basic** tier, are untested.
+- That the Notes App's queue wiring survives a later Notes App deploy (the deploy script merges env vars, so it should).
+- The worker is only wired for PR environments. Dev, Staging and Production have no worker yet.
