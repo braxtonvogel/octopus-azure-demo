@@ -24,6 +24,13 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         ["RateLimiting:Write:WindowSeconds"] = "60",
     };
 
+    // Sets one config value. Call it before the first request: the host starts on first use.
+    public AppFactory With(string key, string? value)
+    {
+        settings[key] = value;
+        return this;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Production");
@@ -57,6 +64,14 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         return scope.ServiceProvider.GetRequiredService<AppDbContext>().Notes.Count();
+    }
+
+    // The stored note texts, oldest first.
+    public List<string> StoredTexts()
+    {
+        using var scope = Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<AppDbContext>().Notes
+            .OrderBy(n => n.Id).Select(n => n.Text).ToList();
     }
 
     // Notes "n001".."nNNN". A higher number is newer.
