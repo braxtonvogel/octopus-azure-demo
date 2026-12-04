@@ -31,6 +31,14 @@ jobs:
           echo "SYSTEMTESTS_SQL_PASSWORD=$sql_password" >> "$GITHUB_ENV"
           SQL_PASSWORD="$sql_password" docker compose -f DemoApp.SystemTests/docker-compose.yml up -d --wait
 
+      # The emulator was unhealthy on its first CI run and the job gave no reason. Print what the containers say.
+      - name: Show the stack's state and logs
+        if: failure()
+        run: |
+          docker compose -f DemoApp.SystemTests/docker-compose.yml ps -a
+          docker compose -f DemoApp.SystemTests/docker-compose.yml logs --no-color --tail 150 servicebus
+          docker inspect --format '{{json .State.Health}}' demoapp-systemtests-servicebus-1 || true
+
       - name: System tests (both apps + emulator)
         env:
           SYSTEMTESTS_DOCKER: "1"
