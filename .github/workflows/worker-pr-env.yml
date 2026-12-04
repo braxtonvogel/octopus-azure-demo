@@ -1,7 +1,8 @@
 name: worker-pr-env
 # Per-PR environment for the worker (DemoApp.Worker), next to the Notes App's pr-<N> environment. Runs only for PRs
-# that touch the worker or the app's messaging (the paths filter covers the whole PR diff, so the closed event fires
-# for exactly those PRs).
+# that touch the worker or the app's messaging. The paths filter looks at the PR's whole diff, so the closed event fires
+# only while the final diff still touches those paths. If a later push removes every worker change, nothing cleans up
+# the worker's Azure resources: check for a leftover sb-braxtonvogel-pr-<N> namespace (it bills by the hour).
 # Build a PR image, then let Octopus (project "Notes Worker") provision and deploy the worker into env pr-<N>.
 # Same-repo PRs only; never pull_request_target (it would run PR code with write access and secrets).
 on:
@@ -144,7 +145,11 @@ jobs:
             sleep 20
           done
 
-      # Runs the "Notes Worker" deprovision runbook (deletes the worker app, worker database and Service Bus namespace).
+      # Runs the "Notes Worker" deprovision runbook (deletes the Service Bus namespace, the worker app and the worker database).
+      # Retried with pauses (about 10 min total, like pr-env.yml) in case a deployment is still finishing.
+      # Unlike pr-env.yml there is deliberately no "the environment doesn't exist, skip" check. The worker and the Notes App
+      # share the pr-<N> environment, so a skip could hide a Service Bus namespace that is still billing. Here a missing
+      # environment fails the job in the open, and a person checks Azure (see docs/worker-setup.md).
       - name: Deprovision ephemeral environment (attempt 1)
         id: deprov1
         continue-on-error: true
@@ -155,11 +160,37 @@ jobs:
 
       - name: Pause before retry
         if: steps.deprov1.outcome == 'failure'
-        run: sleep 180
+        run: sleep 150
+
+      - name: Deprovision ephemeral environment (attempt 2)
+        id: deprov2
+        if: steps.deprov1.outcome == 'failure'
+        continue-on-error: true
+        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        with:
+          name: ${{ env.EPHEMERAL_ENV }}
+          project: ${{ env.OCTOPUS_PROJECT }}
+
+      - name: Pause before retry
+        if: steps.deprov2.outcome == 'failure'
+        run: sleep 210
+
+      - name: Deprovision ephemeral environment (attempt 3)
+        id: deprov3
+        if: steps.deprov2.outcome == 'failure'
+        continue-on-error: true
+        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        with:
+          name: ${{ env.EPHEMERAL_ENV }}
+          project: ${{ env.OCTOPUS_PROJECT }}
+
+      - name: Pause before retry
+        if: steps.deprov3.outcome == 'failure'
+        run: sleep 240
 
       # Last attempt has no continue-on-error: if it fails, the job fails (no silent leftovers).
       - name: Deprovision ephemeral environment (final attempt)
-        if: steps.deprov1.outcome == 'failure'
+        if: steps.deprov3.outcome == 'failure'
         uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
         with:
           name: ${{ env.EPHEMERAL_ENV }}

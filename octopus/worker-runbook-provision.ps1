@@ -56,7 +56,8 @@ if ($sbProvider -ne 'Registered') {
     throw "Resource provider Microsoft.ServiceBus is '$sbProvider'. Register it once: az provider register --namespace Microsoft.ServiceBus"
 }
 
-# 1) Cap: at most 2 PR workers, not counting this env's own (so reruns are safe).
+# 1) Cap: at most 2 PR workers, not counting this env's own (so reruns are safe). It counts worker apps, not namespaces,
+#    and two PRs provisioning at the same moment can both pass the check, so it is a guard rail, not a guarantee.
 $prApps = @(az containerapp list --resource-group $resourceGroup --query "[?starts_with(name, 'notes-wkr-pr-')].name" --output tsv --only-show-errors)
 Assert-Az 'az containerapp list'
 $others = @($prApps | Where-Object { $_ -and $_.Trim() -ne $appName })
@@ -161,7 +162,7 @@ $connString = "Server=tcp:$sqlFqdn,1433;Initial Catalog=$dbName;User ID=$dbUser;
 $secrets = @("db-conn=$connString", "sb-conn=$sbConn")
 
 # 5) Container App. No ingress: the worker only reads from the queue. KEDA scales it 0 -> 1 when the queue has a message,
-#    so an idle PR environment costs nothing. GHCR pulls need a public package, or registry creds (GhcrUsername + Sensitive GhcrToken).
+#    so the idle app costs nothing (the Service Bus namespace still bills by the hour until it is deleted). GHCR pulls need a public package, or registry creds (GhcrUsername + Sensitive GhcrToken).
 if ($appExists) {
     Write-Host "Container App $appName already exists; refreshing its secrets."
     az containerapp secret set --name $appName --resource-group $resourceGroup --secrets @secrets --output none --only-show-errors
