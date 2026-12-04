@@ -1,7 +1,7 @@
 # Octopus runbook "Deprovision PR environment" for the project "Notes Worker" (Azure Script step, octopus-deployer
 # account, az CLI logged in). Runs when an ephemeral environment such as pr-451 is deprovisioned.
-# Deletes Container App notes-wkr-<env>, SQL DB notes-worker-<env> and Service Bus namespace sb-braxtonvogel-<env>
-# (which takes its queue and SAS rules with it). Missing resources count as success.
+# Deletes Service Bus namespace sb-braxtonvogel-<env> (which takes its queue and SAS rules with it), Container App
+# notes-wkr-<env> and SQL DB notes-worker-<env>, in that order. Missing resources count as success.
 $ErrorActionPreference = 'Stop'   # Doesn't stop on native commands: every az call checks $LASTEXITCODE.
 
 $resourceGroup = 'rg-octopus-demo'

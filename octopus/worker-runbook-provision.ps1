@@ -67,7 +67,7 @@ if ($others.Count -ge $maxPrWorkers) {
 $appExists = @($prApps | Where-Object { $_ -and $_.Trim() -eq $appName }).Count -gt 0
 
 # 2) Service Bus namespace, queue, and one SAS rule. Billed per hour while the namespace exists, so a PR environment
-#    that lives a day costs well under a dollar; the 2-environment cap and the deprovision runbook keep it bounded.
+#    that lives a day costs well under a dollar; the 2-environment cap and the deprovision runbook help keep it bounded.
 #    Namespace names are global across Azure: if create fails with a name conflict, someone else owns $sbName.
 $nsFound = az servicebus namespace list --resource-group $resourceGroup --query "[?name=='$sbName'].name" --output tsv --only-show-errors
 Assert-Az 'az servicebus namespace list'
@@ -139,7 +139,7 @@ try {
     for ($try = 1; ; $try++) {
         try { $conn.Open(); break } catch { if ($try -ge 5) { throw "Couldn't connect to $dbName as Entra admin: $($_.Exception.Message)" }; Start-Sleep -Seconds 15 }
     }
-    # db_ddladmin: the worker runs Database.Migrate() at startup.
+    # db_ddladmin: the worker creates its schema itself (Worker__EnsureCreated on first start) and Wolverine creates its own.
     $sql = @"
 IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$dbUser')
     ALTER USER [$dbUser] WITH PASSWORD = N'$password';

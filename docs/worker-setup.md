@@ -13,7 +13,7 @@ Each PR environment `pr-<N>` gets its own copy of everything, next to the Notes 
 | Worker database (free tier) | `notes-worker-pr-<N>`, user `worker_pr` | same |
 | Worker Container App (no ingress, scales 0 to 1 on queue length) | `notes-wkr-pr-<N>` | same, then `worker-deploy-step.ps1` |
 | Notes App wired to the queue | secret `sb-conn` + env vars on `notes-app-pr-<N>` | `worker-smoke-test.ps1` |
-| Cleanup | worker app, worker DB, namespace | `octopus/worker-runbook-deprovision.ps1` |
+| Cleanup | namespace, worker app, worker DB | `octopus/worker-runbook-deprovision.ps1` |
 
 Flow on a PR that touches the worker or the app's messaging: `worker-pr-env.yml` runs the unit tests, builds
 `ghcr.io/braxtonvogel/octopus-azure-demo-worker:1.0.0-pr.<N>.<run>.<attempt>`, and creates a release in the
@@ -62,6 +62,9 @@ Every PR environment that touches the worker also uses 2 of the 10 free-tier dat
   Octopus deployment, so a failed provision, deploy or smoke test shows in Octopus, not in the GitHub check. Look at the release in Octopus.
 - The cleanup job runs only when the PR's final diff still touches the paths in the workflow's `paths:` filter. If a later push
   removes every worker change, no cleanup runs: look for a leftover `sb-braxtonvogel-pr-<N>` namespace.
+- A red worker cleanup can be harmless (for example a PR whose tests failed never got a release, so there is nothing to deprovision), but check Azure either way.
+- GitHub's `paths:` filter looks only at the first 300 changed files, so on a very large PR a worker change outside them may not trigger the deploy or the cleanup.
+- The smoke test needs the Notes App's own release to become ready within 10 minutes and treats any database error as "not yet", so a real fault shows up as a timeout, not a clear error.
 - Nothing alerts on a leaked namespace (the daily health check does not look at Service Bus). With a limited credit, check
   `az servicebus namespace list --resource-group rg-octopus-demo` after closing worker PRs, or set an Azure budget alert.
 - One namespace-level key with Manage, Listen and Send rights is copied into the public Notes App's secret. The app only needs Send.
