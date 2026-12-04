@@ -4,6 +4,7 @@ name: worker-build
 on:
   push:
     branches: [main]
+  workflow_dispatch:   # run the system tests by hand from a branch; the build job below only runs on main
 
 permissions:
   contents: read
