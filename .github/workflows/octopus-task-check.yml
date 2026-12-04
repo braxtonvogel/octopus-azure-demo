@@ -1,0 +1,55 @@
+name: octopus-task-check
+# Read-only check, run by hand: shows the state and the safe summary lines of one Octopus server task (for example the
+# deprovision run that a closed PR starts) and whether an ephemeral environment still exists. The deprovision action
+# only starts the runbook and does not wait for it, so a green cleanup job does not prove the Azure resources are gone.
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: 'Octopus server task id, for example ServerTasks-6584'
+        required: true
+      environment:
+        description: 'Ephemeral environment to look for, for example pr-16'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC sign-in to Octopus (no API key stored anywhere)
+      contents: read
+    env:
+      OCTOPUS_SPACE: ${{ vars.OCTOPUS_SPACE || 'Default' }}
+      TASK_ID: ${{ inputs.task_id }}
+      CHECK_ENV: ${{ inputs.environment }}
+    steps:
+      - name: Sign in to Octopus (OIDC)
+        uses: OctopusDeploy/login@b6156b03b4b892ffc8e9c57d098e9fe1866dcdb3   # v2.0.3
+        with:
+          server: ${{ vars.OCTOPUS_URL }}
+          service_account_id: ${{ vars.OCTOPUS_SERVICE_ACCOUNT_ID }}
+
+      - name: Show the task and the environment
+        run: |
+          set -u
+          if ! [[ "$TASK_ID" =~ ^ServerTasks-[0-9]+$ ]]; then echo "::error::task_id must look like ServerTasks-123"; exit 1; fi
+          if [ -n "$CHECK_ENV" ] && ! [[ "$CHECK_ENV" =~ ^[a-z0-9-]+$ ]]; then echo "::error::environment must be lowercase letters, digits and dashes"; exit 1; fi
+          auth="Authorization: Bearer ${OCTOPUS_ACCESS_TOKEN}"
+          base="${OCTOPUS_URL%/}"
+          space_id=$(curl -fsS -H "$auth" "$base/api/spaces/all" | jq -r --arg n "$OCTOPUS_SPACE" '.[] | select(.Name == $n) | .Id')
+          [ -n "$space_id" ] || { echo "::error::Couldn't find space $OCTOPUS_SPACE"; exit 1; }
+          echo "== Task $TASK_ID"
+          curl -fsS -H "$auth" "$base/api/$space_id/tasks/$TASK_ID" \
+            | jq -r '"Description: \(.Description)\nState: \(.State)\nCompleted: \(.IsCompleted)\nStarted: \(.StartTime)\nFinished: \(.CompletedTime)\nError: \(.ErrorMessage // "none")"'
+          echo "== Summary lines from the task log (filtered to the runbook's own messages)"
+          curl -fsS -H "$auth" "$base/api/$space_id/tasks/$TASK_ID/raw" \
+            | grep -E -i 'Deprovision|Deleted |not found; nothing to delete|FAILED:|incomplete|Refusing' \
+            | sed -E 's/^[^ ]+ +[^ ]+ +//' | cut -c1-300 | head -40 || echo "(no matching lines)"
+          if [ -n "$CHECK_ENV" ]; then
+            echo "== Environment $CHECK_ENV"
+            curl -fsS -H "$auth" "$base/api/$space_id/environments/v2?partialName=${CHECK_ENV}&skip=0&take=100" \
+              | jq -r --arg e "$CHECK_ENV" '[.Items[] | select(.Name == $e)] | if length == 0 then "No environment named \($e) exists." else "Environment \($e) still exists." end'
+          fi
