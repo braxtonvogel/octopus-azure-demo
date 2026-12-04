@@ -37,7 +37,7 @@ if grep -q -i -E "error|warning|sorry" <<<"$out"; then
   echo "Lean check FAILED (error, warning or unfinished proof)"
   exit 1
 fi
-count="$(grep -c 'depends on axioms' <<<"$out" || true)"
+count="$(grep -c -E 'depends on axioms|does not depend on any axioms' <<<"$out" || true)"
 if [ "$count" -ne "$EXPECTED_THEOREMS" ]; then
   echo "Lean check FAILED: expected $EXPECTED_THEOREMS checked theorems, saw $count"
   exit 1

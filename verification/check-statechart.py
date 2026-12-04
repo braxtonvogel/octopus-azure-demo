@@ -18,6 +18,8 @@ if not block:
     sys.exit("Could not find the Next definition in NoteFlow.tla")
 model_actions = set(re.findall(r"\b([A-Z][A-Za-z]+)\(n\)", block.group(1)))
 chart_actions = set(re.findall(r"%% tla: ([A-Za-z]+)", chart))
+if not model_actions or not chart_actions:
+    sys.exit("Found no actions in the model or the state chart: the patterns no longer match, so nothing was compared")
 
 missing_in_chart = model_actions - chart_actions
 unknown_in_model = chart_actions - model_actions

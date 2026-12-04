@@ -139,7 +139,7 @@ NoDuplicateRows == \A n \in Notes : rows[n] <= 1
 \* A completed saga always has its row.
 SagaMatchesRows == \A n \in Notes : saga[n] = "completed" => rows[n] >= 1
 
-\* Reachability probes, not requirements. NoteFlow.reach.cfg expects each to be violated, which proves the model
+\* Reachability probes, not requirements. the two NoteFlow.reach-*.cfg files expect each to be violated, which proves the model
 \* can dead-letter a note and can store one (a model that cannot reach a state proves nothing about it).
 NeverDeadLettered == dead = {}
 NeverStored == \A n \in Notes : rows[n] = 0
