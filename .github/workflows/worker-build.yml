@@ -31,7 +31,19 @@ jobs:
           echo "SYSTEMTESTS_SQL_PASSWORD=$sql_password" >> "$GITHUB_ENV"
           SQL_PASSWORD="$sql_password" docker compose -f DemoApp.SystemTests/docker-compose.yml up -d --wait
 
-      # The emulator was unhealthy on its first CI run and the job gave no reason. Print what the containers say.
+      # The emulator image has no shell, so it has no container healthcheck: wait for its own "Successfully Up" log line.
+      - name: Wait for the Service Bus emulator
+        run: |
+          for i in $(seq 1 60); do
+            if docker compose -f DemoApp.SystemTests/docker-compose.yml logs servicebus 2>&1 | grep -q "Emulator Service is Successfully Up"; then
+              echo "Emulator is up."; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The Service Bus emulator did not report 'Successfully Up' within 5 minutes."
+          exit 1
+
+      # Print what the containers say when the stack or the tests fail.
       - name: Show the stack's state and logs
         if: failure()
         run: |
