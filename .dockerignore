@@ -5,3 +5,5 @@
 .vscode
 DemoApp.Tests/
 DemoApp.SystemTests/
+**/verification
+.claude

@@ -24,6 +24,13 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         ["RateLimiting:Write:WindowSeconds"] = "60",
     };
 
+    // Sets one config value. Call it before the first request: the host starts on first use.
+    public AppFactory With(string key, string? value)
+    {
+        settings[key] = value;
+        return this;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Production");
@@ -59,15 +66,24 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         return scope.ServiceProvider.GetRequiredService<AppDbContext>().Notes.Count();
     }
 
-    // Notes "n001".."nNNN". A higher number is newer.
-    public void SeedNotes(int count)
+    // The stored note texts, oldest first.
+    public List<string> StoredTexts()
+    {
+        using var scope = Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<AppDbContext>().Notes
+            .OrderBy(n => n.Id).Select(n => n.Text).ToList();
+    }
+
+    // Notes "n001".."nNNN". A higher number is newer. With sameTimestamp every note has the same CreatedUtc,
+    // so the order depends on the Id tie-break alone.
+    public void SeedNotes(int count, bool sameTimestamp = false)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         for (var i = 1; i <= count; i++)
         {
-            db.Notes.Add(new Note { Text = $"n{i:000}", CreatedUtc = start.AddMinutes(i) });
+            db.Notes.Add(new Note { Text = $"n{i:000}", CreatedUtc = sameTimestamp ? start : start.AddMinutes(i) });
         }
         db.SaveChanges();
     }

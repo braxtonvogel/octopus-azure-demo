@@ -12,7 +12,8 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - New migration: `dotnet ef migrations add <Name> --project DemoApp`
 - Image: `docker build .`
 - Workflow lint: `actionlint .github/workflows/*.yml`
-- Test: `dotnet test DemoApp.Tests/DemoApp.Tests.csproj`
+- Test: `dotnet test DemoApp.Tests/DemoApp.Tests.csproj` (includes the property tests)
+- Verification checks (run these after a change to `DemoApp/` or `verification/`; details in `verification/README.md`): `verification/runtime/run.sh` (real browser), `verification/tla/run.sh` (TLA+), `verification/lean/check.sh` (Lean), `python3 verification/check-statechart.py`
 
 ## Folder map
 - `DemoApp/`: the app. `Program.cs` (startup, runs `Database.Migrate()`), `Data/` (DbContext), `Pages/`, `Migrations/`.
@@ -21,6 +22,7 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - `.github/workflows/worker-pr-env.yml`: PRs that touch the worker or `DemoApp/Messaging` -> worker image `:1.0.0-pr.<N>.<run>.<attempt>` + release in Octopus project "Notes Worker"; cleanup on close. Setup, cost and what is not yet verified: `docs/worker-setup.md`.
 - `.github/workflows/build.yml`: push to main -> `ghcr.io/braxtonvogel/octopus-azure-demo:1.0.<run>`.
 - `.github/workflows/pr-env.yml`: same-repo PRs -> `:1.0.0-pr.<N>.<run>.<attempt>` + Octopus release; cleanup on close.
+- `verification/`: the verification techniques (property tests live in `DemoApp.Tests/PropertyTests.cs`): `runtime/` (real-browser check, feature map, driver CLI), `tla/` (TLA+ model of the note flow), `lean/` (paging proofs), `STATECHART.md`. Overview and how to run each: `verification/README.md`. CI: `.github/workflows/verification.yml`.
 - `docs/daily-runbook.md`: the daily run book (morning checklist + what the automated Octopus runbook "Daily health check" does).
 - `octopus/`: Octopus scripts (`deploy-step.ps1`, PR env provision/deprovision runbooks, `runbook-provision-tenant.ps1`, `runbook-daily-health-check.ps1`). New databases are created with 1 max vCore because the subscription's vCore quota is 10 in total (it blocked a PR environment once). Production also has tenants (Tenant A, Tenant B): each has its own Container App `notes-app-<TenantSlug>` and free-tier DB `notes-<TenantSlug>`; `TenantSlug` is a per-tenant project template variable and must be unique per tenant.
 
@@ -35,7 +37,7 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - On a PR, the `pr-env` workflow is green (`test`, then `deploy` to the PR env). `build.yml` runs only on push to main, not on PRs, so check its `test` and `build` jobs after merge. `actionlint` clean for workflow edits.
 - No secrets in code or PR text; no logs or screenshots in PRs.
 - Never `--no-verify` or force-push.
-- `test` job green; new behavior has tests in `DemoApp.Tests/`. Say what you couldn't verify.
+- `test` job green; new behavior has tests in `DemoApp.Tests/`. For a change to `DemoApp/` or `verification/`, the `verification` workflow is green too (it is separate from `pr-env`). Say what you couldn't verify.
 
 ## Known traps
 - `Database.Migrate()` runs at startup: a paused serverless DB can outlast the Container App startup probe.

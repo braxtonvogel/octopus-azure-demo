@@ -1,0 +1,54 @@
+# Automated verification checks an AI agent (or a person) can rely on after a change:
+# model checking (TLA+), a proof (Lean), the state chart consistency check, and a real-browser run of the app.
+# See verification/README.md. No pull_request_target, read-only token.
+name: verification
+
+on:
+  push:
+    branches: [main]
+    paths: ['verification/**', 'DemoApp/**', '.github/workflows/verification.yml']
+  pull_request:
+    paths: ['verification/**', 'DemoApp/**', '.github/workflows/verification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  models:
+    name: TLA+, Lean and state chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: State chart and model agree
+        run: python3 verification/check-statechart.py
+
+      - name: TLA+ model of the note flow
+        run: verification/tla/run.sh
+
+      - name: Lean proof of the paging arithmetic
+        run: verification/lean/check.sh
+
+  runtime:
+    name: Runtime verification in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73   # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+
+      - name: Walk the feature map in a real browser
+        run: verification/runtime/run.sh
