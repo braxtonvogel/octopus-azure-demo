@@ -114,6 +114,10 @@ Fairness ==
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
+\* The same behaviours without any fairness: a worker that never gets scheduled is allowed. Used only to show
+\* that EventuallyResolved really depends on fairness (NoteFlow.unfair.cfg is expected to fail).
+SpecUnfair == Init /\ [][Next]_vars
+
 (***************************** What must hold *****************************)
 
 TypeOK ==
