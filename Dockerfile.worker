@@ -1,0 +1,12 @@
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+COPY global.json .
+COPY DemoApp.Worker/DemoApp.Worker.csproj DemoApp.Worker/
+RUN dotnet restore DemoApp.Worker/DemoApp.Worker.csproj
+COPY . .
+RUN dotnet publish DemoApp.Worker/DemoApp.Worker.csproj -c Release -o /app
+
+FROM mcr.microsoft.com/dotnet/runtime:11.0
+WORKDIR /app
+COPY --from=build /app .
+ENTRYPOINT ["dotnet", "DemoApp.Worker.dll"]

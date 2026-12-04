@@ -1,0 +1,40 @@
+# Local/CI stack for DemoApp.SystemTests: SQL Server + the Microsoft Azure Service Bus emulator. No real Azure.
+# The SQL password is not stored here. Export it first, e.g.:  export SQL_PASSWORD="$(openssl rand -hex 16)Aa1!"
+# and pass the same value to the tests as SYSTEMTESTS_SQL_PASSWORD.
+# Run: docker compose -f DemoApp.SystemTests/docker-compose.yml up -d --wait
+# Pin SB_EMULATOR_TAG to a released emulator tag for reproducible runs.
+name: demoapp-systemtests
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD:?set SQL_PASSWORD}
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:${SB_EMULATOR_TAG:-2.0.1}
+    depends_on:
+      sql:
+        condition: service_healthy
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: sql
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD:?set SQL_PASSWORD}
+    volumes:
+      - ./servicebus-emulator-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    ports:
+      - "5672:5672" # AMQP
+      - "5300:5300" # management / health
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5300/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
