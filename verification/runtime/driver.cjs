@@ -32,7 +32,11 @@ async function main() {
     await withPage(async (page) => {
       await page.goto(base + '/');
       await page.fill('#note-text', a);
-      await Promise.all([page.waitForURL(base + '/'), page.click('button[type=submit]')]);
+      // A saved note is a redirect back to the list. A rejected one (blank, too long) is the form shown again.
+      const [nav] = await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[type=submit]')]);
+      if (!nav || !nav.request().redirectedFrom()) {
+        throw new Error('the note was not saved (the server showed the form again)');
+      }
       console.log('added');
     });
   } else if (cmd === 'list') {

@@ -12,7 +12,8 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - New migration: `dotnet ef migrations add <Name> --project DemoApp`
 - Image: `docker build .`
 - Workflow lint: `actionlint .github/workflows/*.yml`
-- Test: `dotnet test DemoApp.Tests/DemoApp.Tests.csproj`
+- Test: `dotnet test DemoApp.Tests/DemoApp.Tests.csproj` (includes the property tests)
+- Verification checks (run these after a change to `DemoApp/` or `verification/`; details in `verification/README.md`): `verification/runtime/run.sh` (real browser), `verification/tla/run.sh` (TLA+), `verification/lean/check.sh` (Lean), `python3 verification/check-statechart.py`
 
 ## Folder map
 - `DemoApp/`: the app. `Program.cs` (startup, runs `Database.Migrate()`), `Data/` (DbContext), `Pages/`, `Migrations/`.
@@ -36,7 +37,7 @@ Octopus Deploy, Azure Container Apps, Azure SQL. The container listens on 8080.
 - On a PR, the `pr-env` workflow is green (`test`, then `deploy` to the PR env). `build.yml` runs only on push to main, not on PRs, so check its `test` and `build` jobs after merge. `actionlint` clean for workflow edits.
 - No secrets in code or PR text; no logs or screenshots in PRs.
 - Never `--no-verify` or force-push.
-- `test` job green; new behavior has tests in `DemoApp.Tests/`. Say what you couldn't verify.
+- `test` job green; new behavior has tests in `DemoApp.Tests/`. For a change to `DemoApp/` or `verification/`, the `verification` workflow is green too (it is separate from `pr-env`). Say what you couldn't verify.
 
 ## Known traps
 - `Database.Migrate()` runs at startup: a paused serverless DB can outlast the Container App startup probe.

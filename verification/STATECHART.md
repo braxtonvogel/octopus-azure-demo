@@ -32,5 +32,5 @@ Reading it:
 - **InOutbox**: the note row and its `NoteCreated` message were committed in one database transaction (Wolverine EF outbox).
 - **InQueue**: the message is on the Service Bus queue. A send can be repeated, so a note can be queued twice.
 - **Stored**: the worker wrote the `ProcessedNote` row and the saga completed. A repeat delivery changes nothing.
-- **DeadLettered**: the handler failed `MaxDeliveries` times. Someone has to look.
+- **DeadLettered**: the handler kept failing. In the model that is `MaxDeliveries` failures; the real worker retries three times and then moves the message to the error queue (`WorkerHost.cs`). Someone has to look.
 - **Rejected design**: if the app saved first and published after, a crash between the two loses the note. `NoteFlow.nonatomic.cfg` makes the model checker find exactly that.

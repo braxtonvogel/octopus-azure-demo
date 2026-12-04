@@ -72,4 +72,5 @@ end Paging
 #print axioms Paging.every_note_has_a_page
 #print axioms Paging.page_is_unique
 #print axioms Paging.has_more_iff
+#print axioms Paging.shown_at_most_size
 #print axioms Paging.fits_in_int32

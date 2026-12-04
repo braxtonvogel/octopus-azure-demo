@@ -74,15 +74,16 @@ public sealed class AppFactory : WebApplicationFactory<Program>
             .OrderBy(n => n.Id).Select(n => n.Text).ToList();
     }
 
-    // Notes "n001".."nNNN". A higher number is newer.
-    public void SeedNotes(int count)
+    // Notes "n001".."nNNN". A higher number is newer. With sameTimestamp every note has the same CreatedUtc,
+    // so the order depends on the Id tie-break alone.
+    public void SeedNotes(int count, bool sameTimestamp = false)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         for (var i = 1; i <= count; i++)
         {
-            db.Notes.Add(new Note { Text = $"n{i:000}", CreatedUtc = start.AddMinutes(i) });
+            db.Notes.Add(new Note { Text = $"n{i:000}", CreatedUtc = sameTimestamp ? start : start.AddMinutes(i) });
         }
         db.SaveChanges();
     }

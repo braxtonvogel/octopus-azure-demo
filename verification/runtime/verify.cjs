@@ -30,9 +30,11 @@ function check(cond, message) {
 
   const shot = (name) => page.screenshot({ path: path.join(out, `${String(++step).padStart(2, '0')}-${name}.png`), fullPage: true });
   const texts = () => page.locator('#notes-list li').evaluateAll((els) => els.map((li) => li.firstChild.textContent.trim()));
+  // Adds a note and waits for the page that follows. Fails unless the server accepted it (a redirect back to the list).
   const add = async (text) => {
     await page.fill('#note-text', text);
-    await Promise.all([page.waitForURL(base + '/'), page.click('button[type=submit]')]);
+    const [nav] = await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[type=submit]')]);
+    check(nav && nav.request().redirectedFrom(), `the note "${text.slice(0, 30)}" was not accepted by the server`);
   };
 
   try {
@@ -70,8 +72,8 @@ function check(cond, message) {
     // F6 Blank note
     const before = (await texts()).join('|');
     await page.fill('#note-text', '    ');
-    await page.click('button[type=submit]');
-    await page.waitForLoadState('networkidle');
+    const [blank] = await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[type=submit]')]);
+    check(blank && !blank.request().redirectedFrom(), 'F6: a blank note was accepted by the server');
     await page.goto(base + '/');
     check((await texts()).join('|') === before, 'F6: a blank note changed the list');
 

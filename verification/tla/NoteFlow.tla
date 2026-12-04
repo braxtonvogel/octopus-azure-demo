@@ -90,12 +90,12 @@ HandleOk(n) ==
 \* The worker fails. The message comes back, until MaxDeliveries, then it is dead-lettered.
 HandleFail(n) ==
     /\ queue[n] > 0
-    /\ deliveries' = [deliveries EXCEPT ![n] = @ + 1]
     /\ IF deliveries[n] + 1 >= MaxDeliveries
          THEN /\ queue' = [queue EXCEPT ![n] = @ - 1]
               /\ dead' = dead \cup {n}
               /\ deliveries' = [deliveries EXCEPT ![n] = 0]
-         ELSE /\ UNCHANGED <<queue, dead>>
+         ELSE /\ deliveries' = [deliveries EXCEPT ![n] = @ + 1]
+              /\ UNCHANGED <<queue, dead>>
     /\ UNCHANGED <<saved, pending, outbox, sends, rows, saga>>
 
 Quiescent ==
@@ -138,6 +138,11 @@ NoDuplicateRows == \A n \in Notes : rows[n] <= 1
 
 \* A completed saga always has its row.
 SagaMatchesRows == \A n \in Notes : saga[n] = "completed" => rows[n] >= 1
+
+\* Reachability probes, not requirements. NoteFlow.reach.cfg expects each to be violated, which proves the model
+\* can dead-letter a note and can store one (a model that cannot reach a state proves nothing about it).
+NeverDeadLettered == dead = {}
+NeverStored == \A n \in Notes : rows[n] = 0
 
 \* Every saved note ends up stored or dead-lettered (needs the fairness above).
 EventuallyResolved == \A n \in Notes : (n \in saved) ~> (rows[n] >= 1 \/ n \in dead)
