@@ -2,7 +2,14 @@ name: octopus-task-check
 # Read-only check, run by hand: shows the state and the safe summary lines of one Octopus server task (for example the
 # deprovision run that a closed PR starts) and whether an ephemeral environment still exists. The deprovision action
 # only starts the runbook and does not wait for it, so a green cleanup job does not prove the Azure resources are gone.
+# Octopus only trusts this repo's OIDC identity for pull_request runs (a run from main or a manual run is refused with
+# "Could not find matching identity"). So the check runs when a PR changes this file: edit the two defaults below
+# (TASK_ID, CHECK_ENV), open a PR, and read the job log. Do not merge those edits. Manual runs are kept only in case
+# the identity is widened later.
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/octopus-task-check.yml'
   workflow_dispatch:
     inputs:
       task_id:
@@ -17,14 +24,15 @@ permissions:
 
 jobs:
   check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       id-token: write   # OIDC sign-in to Octopus (no API key stored anywhere)
       contents: read
     env:
       OCTOPUS_SPACE: ${{ vars.OCTOPUS_SPACE || 'Default' }}
-      TASK_ID: ${{ inputs.task_id }}
-      CHECK_ENV: ${{ inputs.environment }}
+      TASK_ID: ${{ inputs.task_id || 'ServerTasks-6584' }}
+      CHECK_ENV: ${{ inputs.environment || 'pr-16' }}
     steps:
       - name: Sign in to Octopus (OIDC)
         uses: OctopusDeploy/login@b6156b03b4b892ffc8e9c57d098e9fe1866dcdb3   # v2.0.3
