@@ -14,10 +14,13 @@ if [ ! -f "$JAR" ]; then
 fi
 echo "$SHA256  $JAR" | sha256sum -c - >/dev/null || { echo "tla2tools.jar does not match the pinned SHA-256"; exit 1; }
 
+META="$(mktemp -d)"
+trap 'rm -rf "$META"' EXIT
+
 # config : what must happen
 expect() {
   local cfg="$1" want="$2" out
-  out="$(java -cp "$JAR" tlc2.TLC -workers 2 -config "NoteFlow.$cfg.cfg" NoteFlow.tla 2>&1 || true)"
+  out="$(java -cp "$JAR" tlc2.TLC -workers 2 -noGenerateSpecTE -metadir "$META" -config "NoteFlow.$cfg.cfg" NoteFlow.tla 2>&1 || true)"
   if [ "$want" = "pass" ]; then
     grep -q "No error has been found" <<<"$out" || { echo "FAIL $cfg: expected no error"; echo "$out" | tail -20; exit 1; }
   else
