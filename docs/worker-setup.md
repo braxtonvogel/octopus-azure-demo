@@ -25,8 +25,10 @@ After a merge to main, `worker-build.yml` (system tests against the emulator, th
 
 ## Cost
 Service Bus Standard bills by the hour while the namespace exists (about $10 a month at list price). A PR environment
-that lives a day costs well under a dollar, and `worker-runbook-provision.ps1` caps PR workers at 2. The deprovision
-runbook deletes the namespace when the PR closes. To try the cheaper Basic tier, change `$sbSku` in the provision script.
+that lives a day costs well under a dollar. `worker-runbook-provision.ps1` stops a third PR worker from being created, but
+it counts worker apps (not namespaces) and two PRs provisioning at the same moment can both pass, so treat 2 as a guard rail.
+The deprovision runbook is written to delete the namespace first when the PR closes (it has not run for real yet, see below).
+A namespace whose cleanup failed keeps billing until someone deletes it. To try the cheaper Basic tier, change `$sbSku` in the provision script.
 Every PR environment that touches the worker also uses 2 of the 10 free-tier databases Azure allows per subscription.
 
 ## One-time setup (needs Azure and Octopus access)
@@ -45,7 +47,7 @@ Every PR environment that touches the worker also uses 2 of the 10 free-tier dat
    - The OIDC service account in `OCTOPUS_SERVICE_ACCOUNT_ID` needs permission on the new project.
    - Paste each script inline into its step; keep the copies in `octopus/` and in Octopus in sync.
 
-## Verified on PR #16 (from the Octopus logs of the first full run)
+## Verified on PR #16 (from the Octopus task logs of the first full run; those logs are not stored in this repo)
 
 - Provision runbook, deploy step and smoke test all succeeded on real Azure in about 3 minutes: Service Bus namespace
   (Standard) with queue `note-created`, the worker database and user, the worker Container App with its KEDA rule, and the
@@ -54,6 +56,17 @@ Every PR environment that touches the worker also uses 2 of the 10 free-tier dat
   scaled up from zero. So the `az` flags, schema creation on an empty database, the single `wolverine` rule (Manage,
   Listen, Send) and the Standard tier all work, and the worker image builds in CI.
 - The Octopus log shows a few lines marked "Error" that only say "Running ..". That is `az`'s progress output, not a failure.
+
+## Gaps you should know about
+- A green `worker-pr-env` run only means the image was built and the Octopus release was created. It does not wait for the
+  Octopus deployment, so a failed provision, deploy or smoke test shows in Octopus, not in the GitHub check. Look at the release in Octopus.
+- The cleanup job runs only when the PR's final diff still touches the paths in the workflow's `paths:` filter. If a later push
+  removes every worker change, no cleanup runs: look for a leftover `sb-braxtonvogel-pr-<N>` namespace.
+- Nothing alerts on a leaked namespace (the daily health check does not look at Service Bus). With a limited credit, check
+  `az servicebus namespace list --resource-group rg-octopus-demo` after closing worker PRs, or set an Azure budget alert.
+- One namespace-level key with Manage, Listen and Send rights is copied into the public Notes App's secret. The app only needs Send.
+- Wolverine's scheduled retries and the saga timeout live in the worker's database and do not wake a worker that KEDA has scaled to
+  zero (KEDA only reacts to queue messages). The smoke test covers the happy path only.
 
 ## Still not verified
 
