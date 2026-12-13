@@ -77,7 +77,7 @@ jobs:
       # Auto-deploy is on for the "PR Environments" channel, so creating the release creates
       # (or updates) env pr-<N>: the provision runbook runs first, then the deploy step.
       - name: Create release in PR Environments channel
-        uses: OctopusDeploy/create-release-action@8c532ccb330c3964ea8729c35e4e232c46d1f77f   # v4.2.7
+        uses: OctopusDeploy/create-release-action@a2ba5ed9a6b641a537ab3f3ff83a82f38a6088d5   # v4.2.8
         with:
           project: ${{ env.OCTOPUS_PROJECT }}
           channel: PR Environments
@@ -151,7 +151,7 @@ jobs:
         id: deprov1
         if: steps.precheck.outputs.skip != 'true'
         continue-on-error: true
-        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        uses: OctopusDeploy/deprovision-ephemeral-environment@ff409c42e43a0e99b51527da85b2630a140644f7   # v1.0.11
         with:
           name: ${{ env.EPHEMERAL_ENV }}
           project: ${{ env.OCTOPUS_PROJECT }}
@@ -164,7 +164,7 @@ jobs:
         id: deprov2
         if: steps.deprov1.outcome == 'failure'
         continue-on-error: true
-        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        uses: OctopusDeploy/deprovision-ephemeral-environment@ff409c42e43a0e99b51527da85b2630a140644f7   # v1.0.11
         with:
           name: ${{ env.EPHEMERAL_ENV }}
           project: ${{ env.OCTOPUS_PROJECT }}
@@ -177,7 +177,7 @@ jobs:
         id: deprov3
         if: steps.deprov2.outcome == 'failure'
         continue-on-error: true
-        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        uses: OctopusDeploy/deprovision-ephemeral-environment@ff409c42e43a0e99b51527da85b2630a140644f7   # v1.0.11
         with:
           name: ${{ env.EPHEMERAL_ENV }}
           project: ${{ env.OCTOPUS_PROJECT }}
@@ -189,7 +189,7 @@ jobs:
       # Last attempt has no continue-on-error: if it fails, the job fails (no silent leftovers).
       - name: Deprovision ephemeral environment (final attempt)
         if: steps.deprov3.outcome == 'failure'
-        uses: OctopusDeploy/deprovision-ephemeral-environment@6b6538a3205f85abdc9629e603a764a91c08aadb   # v1.0.10
+        uses: OctopusDeploy/deprovision-ephemeral-environment@ff409c42e43a0e99b51527da85b2630a140644f7   # v1.0.11
         with:
           name: ${{ env.EPHEMERAL_ENV }}
           project: ${{ env.OCTOPUS_PROJECT }}
